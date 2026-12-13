@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 520" width="1120" height="520" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F1021"/>
+      <stop offset="55%" stop-color="#171934"/>
+      <stop offset="100%" stop-color="#111C2D"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22264A" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#181B36" stop-opacity="0.92"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#818CF8"/>
+    </marker>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#22D3EE"/>
+    </marker>
+  </defs>
+
+  <rect width="1120" height="520" rx="18" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1118" height="518" rx="17" fill="none" stroke="#313668" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="44" fill="#F8FAFC" font-size="22" font-weight="700">JobRadar System Architecture</text>
+  <text x="36" y="66" fill="#94A3B8" font-size="13">Local-first multi-country job intelligence pipeline with strict read-only observability (127.0.0.1 only)</text>
+  <rect x="36" y="78" width="1048" height="2" rx="1" fill="url(#accent)" opacity="0.65"/>
+
+  <!-- Column 1: 12 Sources -->
+  <rect x="36" y="106" width="218" height="296" rx="12" fill="url(#card)" stroke="#3E447E" stroke-width="1.2"/>
+  <text x="54" y="134" fill="#A5B4FC" font-size="12" font-weight="700" letter-spacing="0.8">12 JOB SOURCES</text>
+  <text x="54" y="160" fill="#E2E8F0" font-size="13" font-weight="600">Europe (PL · NL · DE · EE · SE)</text>
+  <text x="54" y="182" fill="#94A3B8" font-size="12">• Hexjobs (MCP)</text>
+  <text x="54" y="202" fill="#94A3B8" font-size="12">• DevITjobs (NL/DE)</text>
+  <text x="54" y="222" fill="#94A3B8" font-size="12">• Arbeitnow · JobTech (SE)</text>
+  <text x="54" y="242" fill="#94A3B8" font-size="12">• CV.ee · MeetFrank</text>
+  <text x="54" y="262" fill="#94A3B8" font-size="12">• Relocate.me · EURES</text>
+  <text x="54" y="282" fill="#94A3B8" font-size="12">• LinkedIn · Indeed (JobSpy)</text>
+  <text x="54" y="314" fill="#E2E8F0" font-size="13" font-weight="600">Regional (IR)</text>
+  <text x="54" y="336" fill="#94A3B8" font-size="12">• IranEstekhdam · E-Estekhdam</text>
+  <rect x="54" y="358" width="182" height="28" rx="6" fill="#1E293B" stroke="#38BDF8" stroke-opacity="0.4"/>
+  <text x="145" y="376" text-anchor="middle" fill="#7DD3FC" font-size="11" font-weight="600">IP Check + Rate Limiting</text>
+
+  <!-- Column 2: JobRadar Python Core -->
+  <rect x="294" y="106" width="260" height="296" rx="12" fill="url(#card)" stroke="#4F46E5" stroke-width="1.4"/>
+  <text x="312" y="134" fill="#A5B4FC" font-size="12" font-weight="700" letter-spacing="0.8">JOBRADAR CORE (PYTHON 3.11+)</text>
+  <rect x="312" y="150" width="224" height="52" rx="8" fill="#13162E" stroke="#3B4177"/>
+  <text x="326" y="172" fill="#F1F5F9" font-size="13" font-weight="600">1. Collector &amp; Deduplication</text>
+  <text x="326" y="191" fill="#94A3B8" font-size="11">Canonical keys · /proc run.lock · Exit 0..4</text>
+
+  <rect x="312" y="214" width="224" height="52" rx="8" fill="#13162E" stroke="#3B4177"/>
+  <text x="326" y="236" fill="#F1F5F9" font-size="13" font-weight="600">2. Hybrid Rule + LLM Scoring</text>
+  <text x="326" y="255" fill="#94A3B8" font-size="11">Deterministic rules · OpenAI / Gemini fallback</text>
+
+  <rect x="312" y="278" width="224" height="52" rx="8" fill="#13162E" stroke="#3B4177"/>
+  <text x="326" y="300" fill="#F1F5F9" font-size="13" font-weight="600">3. Retention &amp; Backups</text>
+  <text x="326" y="319" fill="#94A3B8" font-size="11">Structured JSONL logs · Daily SQLite backups</text>
+
+  <rect x="312" y="344" width="224" height="42" rx="8" fill="#172554" stroke="#60A5FA" stroke-opacity="0.5"/>
+  <text x="424" y="369" text-anchor="middle" fill="#BFDBFE" font-size="12" font-weight="600">CLI · pytest + ruff verified</text>
+
+  <!-- Column 3: SQLite WAL Storage -->
+  <rect x="594" y="150" width="186" height="208" rx="12" fill="url(#card)" stroke="#06B6D4" stroke-width="1.4"/>
+  <text x="687" y="178" text-anchor="middle" fill="#67E8F9" font-size="12" font-weight="700" letter-spacing="0.8">LOCAL STORAGE</text>
+  <rect x="612" y="192" width="150" height="42" rx="7" fill="#0F172A" stroke="#0891B2"/>
+  <text x="687" y="211" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="600">jobradar.db (WAL)</text>
+  <text x="687" y="226" text-anchor="middle" fill="#94A3B8" font-size="10.5">jobs · analysis · runs · llm</text>
+
+  <rect x="612" y="244" width="150" height="42" rx="7" fill="#0F172A" stroke="#0891B2"/>
+  <text x="687" y="263" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="600">tracker.db</text>
+  <text x="687" y="278" text-anchor="middle" fill="#94A3B8" font-size="10.5">applications · events</text>
+
+  <rect x="612" y="296" width="150" height="44" rx="7" fill="#0F172A" stroke="#334155"/>
+  <text x="687" y="315" text-anchor="middle" fill="#E2E8F0" font-size="12" font-weight="600">JSONL Logs &amp; Lock</text>
+  <text x="687" y="331" text-anchor="middle" fill="#94A3B8" font-size="10.5">run.lock · scheduler.log</text>
+
+  <!-- Column 4 Top: NiceGUI / WebView2 Panel -->
+  <rect x="824" y="106" width="260" height="136" rx="12" fill="url(#card)" stroke="#818CF8" stroke-width="1.3"/>
+  <text x="842" y="132" fill="#C7D2FE" font-size="12" font-weight="700" letter-spacing="0.8">JOBRADAR PANEL (READ / WRITE)</text>
+  <text x="842" y="156" fill="#F8FAFC" font-size="13.5" font-weight="600">NiceGUI + WebView2 Desktop App</text>
+  <text x="842" y="178" fill="#94A3B8" font-size="11.5">• 127.0.0.1:8765 · Inbox &amp; Application Tracker</text>
+  <text x="842" y="198" fill="#94A3B8" font-size="11.5">• Career Hub (IMAP scanner · Apply Kit · GitHub)</text>
+  <text x="842" y="218" fill="#94A3B8" font-size="11.5">• Windows Tray Icon with Live Health Dot</text>
+
+  <!-- Column 4 Bottom: Observer -->
+  <rect x="824" y="262" width="260" height="140" rx="12" fill="url(#card)" stroke="#22D3EE" stroke-width="1.3"/>
+  <text x="842" y="288" fill="#67E8F9" font-size="12" font-weight="700" letter-spacing="0.8">PIPELINE OBSERVER (READ-ONLY)</text>
+  <text x="842" y="312" fill="#F8FAFC" font-size="13.5" font-weight="600">NestJS 11 + React 19 + @xyflow</text>
+  <text x="842" y="334" fill="#94A3B8" font-size="11.5">• 127.0.0.1:8770 · SQLITE_OPEN_READONLY</text>
+  <text x="842" y="354" fill="#94A3B8" font-size="11.5">• Live Pipeline DAG &amp; Costs over SSE (/api/live)</text>
+  <text x="842" y="374" fill="#94A3B8" font-size="11.5">• LangChain Query Assistant · Vitest Suite</text>
+
+  <!-- Bottom Bar: Windows Watchdog -->
+  <rect x="36" y="426" width="1048" height="66" rx="12" fill="#13162D" stroke="#3E447E" stroke-width="1.2"/>
+  <text x="58" y="454" fill="#A5B4FC" font-size="12" font-weight="700" letter-spacing="0.8">OPERATIONS &amp; HEALTH WATCHDOG (WINDOWS / POWERSHELL)</text>
+  <text x="58" y="476" fill="#CBD5E1" font-size="12">Watchdog.psm1 + Pester tests · Probes WSL &amp; service /health endpoints · Monitors memory/disk thresholds · Auto-recovery &amp; Toast notifications</text>
+
+  <!-- Arrows -->
+  <line x1="254" y1="254" x2="290" y2="254" stroke="#818CF8" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="554" y1="254" x2="590" y2="254" stroke="#818CF8" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 780 220 C 802 220, 802 174, 820 174" fill="none" stroke="#818CF8" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 780 288 C 802 288, 802 332, 820 332" fill="none" stroke="#22D3EE" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arrowCyan)"/>
+</svg>

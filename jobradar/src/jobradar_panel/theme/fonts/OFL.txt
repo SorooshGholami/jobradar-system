@@ -1,0 +1,2 @@
+Manrope is bundled under the SIL Open Font License 1.1.
+Manrope: https://github.com/sharanda/manrope (files from @fontsource-variable/manrope 5.3.0)

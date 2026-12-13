@@ -1,0 +1,203 @@
+{
+  "id": "jrRunReport0001",
+  "name": "JobRadar: run report to Telegram",
+  "nodes": [
+    {
+      "id": "6f0f1d6a-1c1e-4a51-9a21-000000000001",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6f0f1d6a-1c1e-4a51-9a21-000000000002",
+      "name": "Recent runs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:8770/api/runs?limit=20&kind=all",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "6f0f1d6a-1c1e-4a51-9a21-000000000003",
+      "name": "Runs not reported yet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Finished runs this workflow has not sent yet, oldest first. The list lives in the\n// workflow's static data (kept between scheduled executions, not in manual tests). A run counts\n// as reported once Telegram took its message (\"Mark as sent\") or when it needs none.\nconst state = $getWorkflowStaticData('global');\n// A send that failed (Telegram out of reach, e.g. VPN off) is tried again 30 minutes later.\nif (state.lastTry && Date.now() - Date.parse(state.lastTry) < 30 * 60000) return [];\nconst runs = $input.all().flatMap((item) => (Array.isArray(item.json) ? item.json : Array.isArray(item.json.data) ? item.json.data : [item.json])).filter((run) => run && run.id);\nconst finished = runs.filter((run) => run.finishedAt && run.status !== 'running');\nconst seen = new Set(state.reported || []);\nlet fresh;\nif (!state.started) {\n  // First time: only the newest finished run, so the chat starts with one message.\n  fresh = finished.slice(0, 1);\n  for (const run of finished.slice(1)) seen.add(run.id);\n  state.started = true;\n  state.reported = [...seen].slice(-100);\n} else {\n  fresh = finished.filter((run) => !seen.has(run.id));\n}\nreturn fresh.reverse().map((run) => ({ json: run }));\n"
+      }
+    },
+    {
+      "id": "6f0f1d6a-1c1e-4a51-9a21-000000000004",
+      "name": "Run details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "url": "=http://127.0.0.1:8770/api/runs/{{ $json.id }}/pipeline",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "6f0f1d6a-1c1e-4a51-9a21-000000000005",
+      "name": "Write the message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One Telegram message per run (HTML), in English.\nconst esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst when = (iso) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Tehran', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });\nconst icon = { ok: '✅', partial: '⚠️', failed: '❌', skipped: '⛔', interrupted: '⚠️' };\nconst triggers = { scheduler: 'Daily run', panel: 'Run now', retry: 'LinkedIn retry', catch_up: 'Catch-up run', cli: 'Command line' };\n\nconst quiet = [];\nconst messages = $input.all().flatMap((item) => {\n  const pipeline = item.json;\n  const run = pipeline.run;\n  const node = (id) => pipeline.nodes.find((stage) => stage.id === id);\n  const inbox = node('inbox').detail;\n  const llm = node('llm').detail;\n  // A LinkedIn tick (every 90 min) is reported only when it found a great job.\n  if (run.trigger === 'trickle') {\n    const great = inbox.top.filter((job) => job.score >= inbox.notifyScore);\n    if (!great.length) {\n      quiet.push(run.id);\n      return [];\n    }\n    const lines = [`🔎 <b>JobRadar</b> · LinkedIn tick · ${when(run.startedAt)}`, `Great (${inbox.notifyScore}+): <b>${great.length}</b>`, ''];\n    for (const job of great.slice(0, 5)) lines.push(`⭐ <b>${job.score}</b> · <a href=\"${esc(job.url)}\">${esc(job.title)}</a> — ${esc(job.company ?? '')}`);\n    return [{ json: { text: lines.join('\\n'), runId: run.id } }];\n  }\n  const sources = ['hexjobs', 'indeed', 'linkedin']\n    .map(node)\n    .filter((stage) => stage.detail.queries.length > 0)\n    .map((stage) => `${stage.title} ${stage.metric.value}`)\n    .join(' · ');\n  const lines = [\n    `${icon[run.status] ?? 'ℹ️'} <b>JobRadar</b> · ${triggers[run.trigger] ?? esc(run.trigger)} · ${when(run.startedAt)}`,\n    `Status: <b>${esc(run.status)}</b>${run.reason ? ` — ${esc(run.reason)}` : ''}`,\n    `New jobs: <b>${run.newJobs}</b>${sources ? ` (${sources})` : ''}`,\n    `Good (${inbox.minScore}+): <b>${inbox.newAtMin}</b> · Great (${inbox.notifyScore}+): <b>${inbox.newAtNotify}</b>`,\n  ];\n  if (llm.exact && llm.calls > 0) lines.push(`LLM cost: $${llm.usd.toFixed(3)} for ${llm.calls} analyses`);\n  const great = inbox.top.filter((job) => job.score >= inbox.notifyScore);\n  const shown = (great.length ? great : inbox.top).slice(0, great.length ? 8 : 3);\n  if (shown.length) {\n    lines.push('', great.length ? 'Best jobs:' : 'Best of this run:');\n    for (const job of shown) {\n      lines.push(`⭐ <b>${job.score}</b> · <a href=\"${esc(job.url)}\">${esc(job.title)}</a> — ${esc(job.company ?? '')}`);\n    }\n  }\n  lines.push('', 'Dashboard (on the computer): http://127.0.0.1:8770');\n  return [{ json: { text: lines.join('\\n'), runId: run.id } }];\n});\nconst state = $getWorkflowStaticData('global');\n// A tick with no great job needs no message, so it is reported now.\nif (quiet.length) state.reported = [...new Set([...(state.reported || []), ...quiet])].slice(-100);\nif (messages.length) state.lastTry = new Date().toISOString(); // cleared by \"Mark as sent\"\nreturn messages;\n"
+      }
+    },
+    {
+      "id": "6f0f1d6a-1c1e-4a51-9a21-000000000006",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "chatId": "__CHAT_ID__",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true,
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "__CREDENTIAL_ID__",
+          "name": "JobRadar Telegram bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "jrRunReport0001-sent",
+      "name": "Mark as sent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Runs only when Telegram took every message, and only then do those runs count as reported. If\n// one of several messages failed, all are sent again 30 minutes later: a repeat, not a lost report.\nconst state = $getWorkflowStaticData('global');\nconst ids = $('Write the message').all().map((item) => item.json.runId);\nstate.reported = [...new Set([...(state.reported || []), ...ids])].slice(-100);\nstate.lastTry = null;\nreturn [];"
+      }
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Recent runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recent runs": {
+      "main": [
+        [
+          {
+            "node": "Runs not reported yet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Runs not reported yet": {
+      "main": [
+        [
+          {
+            "node": "Run details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run details": {
+      "main": [
+        [
+          {
+            "node": "Write the message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the message": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Telegram": {
+      "main": [
+        [
+          {
+            "node": "Mark as sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Tehran",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "active": false
+}

@@ -1,0 +1,177 @@
+{
+  "id": "jrReminders00001",
+  "name": "JobRadar: daily reminders",
+  "nodes": [
+    {
+      "id": "7a1b2c3d-0000-4e5f-8a9b-000000000201",
+      "name": "Every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "jrReminders00001-due",
+      "name": "Due today?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// n8n's timers run on a clock that stands still while the laptop sleeps: on 10-18 the daily\n// trigger was due to fire about 11 hours late, after a night's sleep. So this workflow ticks\n// every 10 minutes and asks the wall clock instead: it goes on at the first tick at or after\n// 12:00 Tehran time on a day it has not done yet (a laptop asleep then catches up when it\n// wakes). The day is done when there is nothing new, or once Telegram took the message.\nconst state = $getWorkflowStaticData('global');\nconst parts = Object.fromEntries(\n  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })\n    .formatToParts(new Date())\n    .map((part) => [part.type, part.value]),\n);\nconst day = `${parts.year}-${parts.month}-${parts.day}`;\nif (Number(parts.hour) < 12 || state.lastDay === day) return [];\n// A send that failed (Telegram out of reach, e.g. VPN off) is tried again 30 minutes later.\nif (state.lastTry && Date.now() - Date.parse(state.lastTry) < 30 * 60000) return [];\nreturn [{ json: { day } }];"
+      }
+    },
+    {
+      "id": "7a1b2c3d-0000-4e5f-8a9b-000000000202",
+      "name": "Reminders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:8770/api/reminders",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "7a1b2c3d-0000-4e5f-8a9b-000000000203",
+      "name": "Anything new to do?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Once a day: applications to follow up and good roles about to close, each one sent once.\n// What was sent lives in the workflow's static data (kept between scheduled executions), written\n// by \"Mark as sent\" once Telegram took the message.\nconst state = $getWorkflowStaticData('global');\nconst r = $input.first().json;\nif (!r || r.error || !Array.isArray(r.followUps)) return []; // tried again at the next tick\nconst day = $('Due today?').first().json.day;\nconst esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst link = (role) => role.url ? `<a href=\"${esc(role.url).replace(/\"/g, '&quot;')}\">${esc(role.title)}</a>` : esc(role.title);\nconst sent = state.sent || {};\nconst now = Date.now();\nfor (const [key, at] of Object.entries(sent)) if (now - Date.parse(at) > 45 * 86400000) delete sent[key];\nconst lines = [];\nconst fresh = [];\nfor (const item of r.followUps) {\n  const key = `f:${item.id}:${item.stage}`;\n  if (sent[key]) continue;\n  fresh.push(key);\n  const why = item.stage === 0 ? `next step: ${esc(item.nextAction || 'due today')}` : `applied ${item.days} days ago, no answer marked yet`;\n  lines.push(`📬 Follow up: ${link(item)}${item.company ? ` · ${esc(item.company)}` : ''} (${why}).`);\n}\nfor (const role of r.closingSoon) {\n  const key = `c:${role.id}`;\n  if (sent[key]) continue;\n  fresh.push(key);\n  const when = role.daysLeft <= 0 ? 'closes today' : role.daysLeft === 1 ? 'closes tomorrow' : `closes in ${role.daysLeft} days`;\n  lines.push(`⏳ ${role.score} · ${link(role)}${role.company ? ` · ${esc(role.company)}` : ''}: ${when}, not applied yet.`);\n}\nstate.sent = sent;\nif (!lines.length) {\n  state.lastDay = day; // nothing new: the day is done now\n  return [];\n}\nconst text = ['⏰ <b>JobRadar</b> · to do', '', ...lines.slice(0, 15), '', 'Apply kits (CV choice, cover letter draft): http://127.0.0.1:8770'].join('\\n');\nstate.lastTry = new Date().toISOString(); // cleared by \"Mark as sent\"\nreturn [{ json: { text, day, keys: fresh } }];\n"
+      }
+    },
+    {
+      "id": "7a1b2c3d-0000-4e5f-8a9b-000000000204",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "chatId": "__CHAT_ID__",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true,
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "__CREDENTIAL_ID__",
+          "name": "JobRadar Telegram bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "jrReminders00001-sent",
+      "name": "Mark as sent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Runs only when Telegram took the message: only then are its items sent and the day done (a\n// failed send is tried again 30 minutes later; see the weekly digest, 2026-10-24).\nconst state = $getWorkflowStaticData('global');\nconst { day, keys } = $('Anything new to do?').first().json;\nconst sent = state.sent || {};\nconst at = new Date().toISOString();\nfor (const key of keys) sent[key] = at;\nstate.sent = sent;\nstate.lastDay = day;\nstate.lastTry = null;\nreturn [];"
+      }
+    }
+  ],
+  "connections": {
+    "Reminders": {
+      "main": [
+        [
+          {
+            "node": "Anything new to do?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything new to do?": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Due today?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Due today?": {
+      "main": [
+        [
+          {
+            "node": "Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Telegram": {
+      "main": [
+        [
+          {
+            "node": "Mark as sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Tehran",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "active": false
+}

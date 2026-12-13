@@ -1,0 +1,207 @@
+run:
+  timezone: Europe/Warsaw
+  data_dir: ~/.local/share/jobradar
+  lock_file: ~/.local/share/jobradar/run.lock
+  backups_keep: 3      # daily copies of both databases
+  keep_jobs_days: 14   # LinkedIn / Indeed jobs are kept this long after posted / found (they cannot be re-checked); 0 = keep all (3 until 2026-10-12)
+  keep_unseen_days: 3  # Hexjobs offers are kept while listed: deleted when no run listed them for this long, or expired. Applied ones always stay
+  forget_days: 30      # deleted roles are remembered (ids only) this long, so they do not come back as new (0 = off)
+  hours_old: 72
+  user_agent: "JobRadar/1.3 (personal job search; low volume)"
+  required_country: US   # a run sends nothing unless the public IP is in this country ("" = no check)
+  llm_stop_after_minutes: 100   # no new LLM call after this; the daily task stops a run at 2 h, before its backup
+  max_run_minutes: 115         # a run collects nothing more after this (wall clock: a run frozen by sleep ends when the computer wakes)
+
+locations:
+  country: PL
+  countries: [PL, NL, DE, EE, SE]
+  target_cities: [Kraków, Wrocław, Warszawa, Poznań, Gdańsk, Łódź, Katowice]
+  keep_unknown_city: true
+  city_aliases:
+    Krakow: Kraków
+    Cracow: Kraków
+    Warsaw: Warszawa
+    Wroclaw: Wrocław
+    Breslau: Wrocław
+    Poznan: Poznań
+    Gdansk: Gdańsk
+    Lodz: Łódź
+    Katowice: Katowice
+    Munich: München
+    Cologne: Köln
+    Nuremberg: Nürnberg
+    Gothenburg: Göteborg
+    Malmo: Malmö
+    The Hague: Den Haag
+
+sources:
+  hexjobs:
+    enabled: true
+    endpoint: https://mcp.hexjobs.com/mcp
+    delay_seconds: 2
+    limit: 200   # results per query (was 50: the search ranks by relevance, so the same 50 came back daily)
+    max_details_per_run: 250   # detail pages for unseen offers per run; the rest wait for the next run
+    max_queries_per_run: 75    # rotates across PL, NL, DE every ~2 days to stay well inside daily run budget
+  devitjobs:
+    enabled: true   # NL (devitjobs.nl) + DE (germantechjobs.de) JSON + RSS
+    delay_seconds: 2
+    boards:
+      NL: https://devitjobs.nl
+      DE: https://germantechjobs.de
+  arbeitnow:
+    enabled: true   # DE public JSON API (English & visa-friendly tech jobs)
+    delay_seconds: 1
+    endpoint: https://www.arbeitnow.com/api/job-board-api
+    max_pages: 5
+  jobtech:
+    enabled: true   # SE Arbetsförmedlingen / Platsbanken official CC0 API
+    delay_seconds: 0.5
+    endpoint: https://jobsearch.api.jobtechdev.se/search
+    results_per_query: 50
+  cvee:
+    enabled: true   # EE CV.ee public search API + __NEXT_DATA__ details
+    delay_seconds: 1.5
+    endpoint: https://cv.ee/api/v1/vacancy-search-service/search
+    site_url: https://cv.ee
+    limit: 100
+    max_details_per_run: 100
+  meetfrank:
+    enabled: true   # EE, NL, DE, SE, PL official public AI Jobs API
+    delay_seconds: 1
+    endpoint: https://api.meetfrank.com/ai/jobs
+    max_pages_per_country: 5
+    page_size: 50
+  relocateme:
+    enabled: true   # PL, NL, DE, EE, SE visa-sponsored relocation jobs
+    delay_seconds: 1.5
+    base_url: https://relocate.me
+    max_details_per_run: 30
+  eures:
+    enabled: true   # NL (werk.nl), DE (Bundesagentur), EE (Töötukassa) — official free EU API
+    delay_seconds: 1
+    endpoint: https://europa.eu/eures/api/jv-searchengine/public/jv-search/search
+    results_per_query: 30
+    max_queries_per_run: 30
+  indeed:
+    enabled: true
+    delay_seconds: 3
+    results_per_query: 50
+    max_queries_per_run: 75    # rotates across PL, NL, DE, SE every ~2.5 days (covered by hours_old: 72)
+  linkedin:
+    enabled: true
+    delay_seconds: 45  # between searches (+50 % jitter); 15 until 2026-10-14
+    results_per_query: 25
+    max_queries_per_run: 10  # the 10 searched longest ago: 59 searches come round every 6 days, inside the 7-day look-back (12 until 2026-10-14)
+    detail_delay_seconds: 10  # wait before each job page (+50 % jitter); 2.5 until 2026-10-14, 6 until 2026-10-18
+    block_wait_seconds: 600     # after a 429 wait this long, then go on with the next query
+    block_waits: 0  # stop LinkedIn at the first 429 (waiting and going on kept the IP blocked; 2 until 2026-10-14)
+    retry_after_hours: 0  # no retries: the ticks replace them (3 on 2026-10-14)
+    max_retries: 1  # one retry a day after a 429 (2 until 2026-10-14)
+    trickle_every_minutes: 90  # LinkedIn alone, every 90 min while the computer is up (2026-10-17); the other runs leave it out (0 = with the daily run)
+    trickle_queries: 1         # searches per tick: 59 searches come round every ~4 days
+    pause_after_block_hours: 6 # after a 429, no tick for this long
+    long_pause_after_blocks: 3 # this many blocked ticks in a row ...
+    long_pause_hours: 24       # ... pause this long
+
+queries:
+  stage_a:
+    en: [linux administrator, system administrator, noc engineer, noc specialist,
+         infrastructure engineer, monitoring engineer, automation engineer,
+         production support engineer, application support engineer, technical support engineer,
+         systems engineer,
+         # Added 2026-10-12: a Hexjobs probe found 858 relevant offers that no query returned.
+         it administrator, windows administrator, microsoft 365 administrator, it operations,
+         infrastructure specialist, support engineer, cloud support engineer]
+    pl: [administrator systemów linux, administrator systemów, specjalista noc,
+         administrator infrastruktury, inżynier wsparcia technicznego, wsparcie aplikacji]
+  stage_b:
+    en: [network administrator, network engineer, network security engineer, soc analyst, data center technician,
+         security analyst, cyber security analyst]
+    pl: [administrator sieci, inżynier sieci, analityk soc, technik centrum danych, specjalista ds. bezpieczeństwa it]
+  stage_c:
+    en: [it support specialist, service desk analyst, helpdesk, it specialist, desktop support,
+         # IoT / embedded (Raspberry Pi, Arduino projects), added 2026-10-12
+         iot engineer, iot specialist, embedded linux engineer]
+    pl: [specjalista wsparcia it, service desk]
+  stage_d:
+    enabled: true   # junior DevOps / SRE / cloud (turned on 2026-10-06)
+    en: [junior devops, devops engineer, cloud engineer, platform engineer, site reliability engineer]
+    pl: [młodszy inżynier devops, inżynier devops]
+
+llm:
+  enabled: true
+  # RPD resets at midnight Pacific; this counter uses Europe/Warsaw days, so keep it under half of 500.
+  max_calls_per_day: 300   # also the cost cap: 300 x ~$0.0008 (gpt-6-luna) = ~$0.24 a day at most (200 until 2026-10-12)
+  requests_per_minute: 10
+  temperature: 0           # sent only to providers with send_temperature (not gpt-6-luna)
+  max_description_chars: 8000
+  prompt_version: v3   # v3 (2026-10-11): gpt-6-luna, seniority field, "degree or years" / "office or remote" rules
+  providers:
+    # Order = fallback order; a provider without its key in .env is left out.
+    - name: openai-luna
+      base_url: https://api.openai.com/v1
+      api_key_env: OPENAI_API_KEY
+      model: gpt-6-luna
+      send_temperature: false   # only the default (1) is accepted
+      reasoning_effort: medium
+    # Gemini free tier, fallback only: 3.8-flash is stronger but often busy (503); flash-lite is reliable.
+    - name: gemini-3.8
+      base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+      api_key_env: GEMINI_API_KEY
+      model: gemini-3.8-flash
+      send_temperature: false
+    - name: gemini-lite
+      base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+      api_key_env: GEMINI_API_KEY
+      model: gemini-3.1-flash-lite
+
+scoring:
+  stage_d_unlocked: true
+  stage_bonus: {A: 10, B: 10, C: 0, D_unlocked: 0, D_locked: -10, none: -30}   # B (network, SOC, security) 5 -> 10 on 2026-10-12: the resume title is Network & Systems Engineer
+  years_penalty: {le2: 0, eq3: 0, eq4: -10, ge5: -40}   # was eq3 -10, eq4 -25 until 2026-10-12 (target 3 years)
+  polish: {required: -40, nice_to_have: -5, implied_by_language: -30, not_required: 0, unknown: 0}
+  contract: {b2b_only: -25, uop: 5}
+  remote_only: -30
+  degree_required: -10
+  foreigners_signal: 15
+  english_posting: 10
+  llm_skip_below_rules_score: 35
+  excluded_cap: 30   # max score for senior/lead or off-domain titles
+  other_language_required: -40   # a required language other than Polish and spoken_languages
+  spoken_languages: [English, Persian]
+  pending_llm: -10   # job not checked by the LLM yet (rules_only / llm_failed)
+  thin_description: -15   # post shorter than thin_description_chars (little to go on)
+  thin_description_chars: 1000
+  company_hires_foreigners: 10   # every post of a company that states relocation/visa/permit in another post (agencies excluded)
+  sponsor_companies: []   # company names you know sponsor work permits, e.g. [Akamai Technologies]
+  shift_work: -5   # shift work in the text or LLM red flags (0 = off)
+  night_shift: -10   # night shifts (replaces shift_work; 0 = off)
+  no_sponsorship: -40   # post refuses visa sponsorship or wants an existing permit / EU right to work
+
+panel:
+  host: 127.0.0.1
+  port: 8765
+  catch_up_after_hours: 26   # > 1 day: the daily task already runs late after sleep (StartWhenAvailable)
+  progress_poll_seconds: 2
+  default_min_score: 50   # was 60 until 2026-10-12; gpt-6-luna scores about 10 lower
+  hide_unseen_after_days: 10   # Inbox hides new jobs not seen this long, and expired ones (0 = off)
+  new_days: 3   # "New" flag for roles posted / found within this many days
+  score_colors: {high: 80, mid: 60}
+  reduce_effects: false
+  observer_url: http://127.0.0.1:8770   # top bar link to the read-only observer ("" hides it); it links back with /?job=<id>
+
+notify:
+  enabled: true   # Windows toast after scheduled / catch-up / LinkedIn retry runs
+  min_score: 75
+  triggers: [scheduler, catch_up, retry, trickle]
+  max_listed: 3
+
+schedule:
+  # 2026-10-19: the computer is off or asleep from 21:00 to 09:00. The panel starts the daily run
+  # once it is up: startup_delay_minutes after it starts or wakes, from daily_at, before daily_latest.
+  daily_at: "09:00"            # the earliest the daily run may start (local time)
+  startup_delay_minutes: 15    # the daily run, catch-ups and LinkedIn ticks wait this long after start / wake
+  daily_latest: "19:00"        # no daily run or catch-up starts later (it would still run at 21:00)
+  linkedin_until: "20:45"      # no LinkedIn tick starts later
+  days_off: [friday]           # no automatic run at all (daily, catch-up, LinkedIn ticks); Run now still works (2026-10-17)
+  linkedin_quiet: ""           # since 1.16.0 the ticks wait for the day's daily run instead

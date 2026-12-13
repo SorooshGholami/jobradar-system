@@ -1,0 +1,177 @@
+{
+  "id": "jrWeeklyDigest01",
+  "name": "JobRadar: weekly digest",
+  "nodes": [
+    {
+      "id": "7a1b2c3d-0000-4e5f-8a9b-000000000101",
+      "name": "Every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "jrWeeklyDigest01-due",
+      "name": "Due this week?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// n8n's timers run on a clock that stands still while the laptop sleeps (10-18), so this\n// workflow ticks every 10 minutes and asks the wall clock instead: the digest week opens on\n// Saturday 10:00 Tehran time, and the first tick after that sends it (a laptop asleep then\n// catches up later in the week). \"Mark as sent\" marks the week done once Telegram took it.\nconst state = $getWorkflowStaticData('global');\nconst parts = Object.fromEntries(\n  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })\n    .formatToParts(new Date())\n    .map((part) => [part.type, part.value]),\n);\nconst day = `${parts.year}-${parts.month}-${parts.day}`;\nconst today = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));\nlet back = (new Date(today).getUTCDay() + 1) % 7; // days since Saturday (getUTCDay: Saturday is 6)\nif (back === 0 && Number(parts.hour) < 10) back = 7; // Saturday before 10:00: last week still\nconst week = new Date(today - back * 86400000).toISOString().slice(0, 10);\nif (!state.lastWeek) {\n  // A fresh install starts with the next Saturday rather than a digest out of the blue.\n  state.lastWeek = week;\n  return [];\n}\nif (state.lastWeek === week) return [];\n// A send that failed (Telegram out of reach, e.g. VPN off) is tried again 30 minutes later.\nif (state.lastTry && Date.now() - Date.parse(state.lastTry) < 30 * 60000) return [];\nreturn [{ json: { week } }];"
+      }
+    },
+    {
+      "id": "7a1b2c3d-0000-4e5f-8a9b-000000000102",
+      "name": "Digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:8770/api/digest?days=7",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "7a1b2c3d-0000-4e5f-8a9b-000000000103",
+      "name": "Write the digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The week in one Telegram message (HTML, English). Free: no LLM, only the observer's numbers.\nconst d = $input.first().json;\nconst esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst link = (role) => role.url ? `<a href=\"${esc(role.url).replace(/\"/g, '&quot;')}\">${esc(role.title)}</a>` : esc(role.title);\nif (!d || d.error || !d.counts) return []; // tried again at the next tick\nconst c = d.counts;\nconst lines = ['🗓 <b>JobRadar</b> · your week', ''];\nlines.push(`New this week: <b>${c.new75}</b> roles at ${d.minScore}+, ${c.new60} at 60+.`);\nlines.push(`Waiting for you: ${c.inbox75} at ${d.minScore}+, ${c.inbox60} at 60+. Applied: ${c.appliedThisWeek} this week, ${c.appliedTotal} in all.`);\nif (d.best.length) {\n  lines.push('', '<b>Best new roles you have not applied to</b>');\n  d.best.forEach((role, index) => lines.push(`${index + 1}. ${role.score} · ${link(role)}${role.company ? ` · ${esc(role.company)}` : ''}${role.city ? `, ${esc(role.city)}` : ''}`));\n}\nif (d.closingSoon.length) {\n  lines.push('', '<b>Closing within a week</b>');\n  d.closingSoon.slice(0, 5).forEach((role) => lines.push(`• ${role.score} · ${link(role)} · ${role.daysLeft <= 0 ? 'today' : role.daysLeft === 1 ? 'tomorrow' : `in ${role.daysLeft} days`}`));\n}\nif (d.followUps.length) {\n  lines.push('', '<b>Follow up</b>');\n  d.followUps.slice(0, 8).forEach((item) => lines.push(`• ${link(item)}${item.days != null ? ` · applied ${item.days} days ago` : ''}${item.stage === 0 && item.nextAction ? ` · ${esc(item.nextAction)}` : ''}`));\n}\nconst r = d.runs;\nconst runText = [`${r.ok} ok`, r.partial ? `${r.partial} partial` : '', r.failed ? `${r.failed} failed` : '', r.skipped ? `${r.skipped} skipped` : ''].filter(Boolean).join(', ');\nlines.push('', `Runs: ${runText || 'none'}. LinkedIn: ${d.linkedin.ticks} ticks, ${d.linkedin.new} new roles${d.linkedin.blocked ? `, ${d.linkedin.blocked} blocked` : ''}.`);\nlines.push(`LLM this week: $${d.costs.weekUsd.toFixed(2)}; credit left $${d.costs.creditLeftUsd.toFixed(2)}${d.costs.daysLeft != null ? ` (about ${Math.floor(d.costs.daysLeft)} days)` : ''}.`);\nlines.push('', 'Apply kits and Ask: http://127.0.0.1:8770 (on the computer), or ask this bot.');\nlet text = lines.join('\\n');\n// Telegram takes 4,096 characters; cut whole lines so no link is broken.\nwhile (text.length > 4000 && lines.length > 4) {\n  lines.splice(lines.length - 4, 1);\n  text = lines.join('\\n');\n}\n$getWorkflowStaticData('global').lastTry = new Date().toISOString(); // cleared by \"Mark as sent\"\nreturn [{ json: { text, week: $('Due this week?').first().json.week } }];\n"
+      }
+    },
+    {
+      "id": "7a1b2c3d-0000-4e5f-8a9b-000000000104",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "chatId": "__CHAT_ID__",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true,
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "__CREDENTIAL_ID__",
+          "name": "JobRadar Telegram bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "jrWeeklyDigest01-sent",
+      "name": "Mark as sent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Runs only when Telegram took the message, and only then is the week done. On 2026-10-24 the\n// week was marked before the send, Telegram was out of reach (VPN), and the digest was lost.\nconst state = $getWorkflowStaticData('global');\nstate.lastWeek = $('Write the digest').first().json.week;\nstate.lastTry = null;\nreturn [];"
+      }
+    }
+  ],
+  "connections": {
+    "Digest": {
+      "main": [
+        [
+          {
+            "node": "Write the digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the digest": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Due this week?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Due this week?": {
+      "main": [
+        [
+          {
+            "node": "Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Telegram": {
+      "main": [
+        [
+          {
+            "node": "Mark as sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Tehran",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "active": false
+}

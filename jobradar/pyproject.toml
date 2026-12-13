@@ -1,0 +1,44 @@
+[project]
+name = "jobradar"
+version = "1.19.0"
+description = "Personal job-search collector and desktop panel for IT infrastructure roles in Europe (PL, NL, DE, EE, SE)."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{name = "Soroosh Gholami"}]
+dependencies = []
+
+[project.optional-dependencies]
+collector = [
+    "python-jobspy==1.3.0",
+    "httpx",
+    "beautifulsoup4",
+    "lxml",
+    "mcp",
+    "openai",
+    "pydantic>=2",
+    "pyyaml",
+]
+panel = [
+    "nicegui",
+    "pydantic>=2",
+    "pyyaml",
+]
+dev = ["pytest", "pillow==11.3.0", "ruff==0.14.0"]
+
+[project.scripts]
+jobradar = "jobradar.cli:main"
+jobradar-panel = "jobradar_panel.app:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+jobradar_panel = ["theme/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

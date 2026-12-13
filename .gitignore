@@ -1,0 +1,47 @@
+# Secrets & personal configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+config/profile.yaml
+config/config.yaml
+telegram.env
+
+# Runtime data, databases & logs
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.log
+*.jsonl
+run.lock
+data/
+logs/
+backups/
+tools/llm_eval/eval_results.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.nicegui/
+*.egg-info/
+
+# Node / TypeScript / Vite
+node_modules/
+dist/
+api/dist/
+web/dist/
+.vite/
+coverage/
+
+# Local notes & OS files
+GEMINI.md
+CLAUDE.md
+HANDOFF.md
+.DS_Store
+Thumbs.db

@@ -1,0 +1,75 @@
+# Example candidate profile for JobRadar.
+# Copy to ~/.config/jobradar/profile.yaml and customize with your own background.
+# Used for rule-based keyword scoring (skill_clusters, known_gaps), Quick Copy, and optional LLM analysis.
+candidate:
+  headline: "Network & Systems Engineer | Linux Administration · Network Security · Automation"
+  location_now: Example City, Country
+  relocation: Poland, Netherlands, Germany, Estonia, or Sweden (onsite/hybrid with employer sponsorship) or remote
+  languages: {English: C1, Polish: none, German: none, Dutch: none, Swedish: none, Estonian: none}
+  education: "B.Sc. in Computer Software"
+  experience:
+    - "Hands-on experience across enterprise networking, Linux/Windows server administration, network security, and Python/Bash automation"
+    - "Built and operated production Linux infrastructure (Nginx reverse proxies with TLS, PostgreSQL/Redis, firewalls, fail2ban, scripted rollback deployments)"
+    - "Developed SNMP monitoring systems, automation tooling, and full-stack web applications"
+  max_years_target: 3
+
+skill_clusters:
+  - name: linux_ops
+    weight: 3
+    keywords: [linux, linux server administration, linux administration, server administration, systemd, nginx, apache, bash, cron, hardening, service hardening, ssh, ssh hardening, ufw, fail2ban, tls, ssl, debian, ubuntu, mariadb, mysql, postgresql, redis, swap, sysctl, hardware installation, os installation, troubleshooting]
+  - name: networking
+    weight: 3
+    keywords: [tcp/ip, osi, ipv4, ipv6, subnetting, routing, switching, vlan, nat, dns, dhcp, arp, icmp, snmp, http/https, http protocol, mikrotik, firewall, iptables, vpn, load balancing, high availability, network monitoring, network troubleshooting]
+  - name: monitoring
+    weight: 3
+    keywords: [monitoring, network monitoring, alerting, snmp, dashboard, incident, uptime, telemetry]
+  - name: automation
+    weight: 3
+    keywords: [python, bash, powershell, php, sql, automation, scripting, rest api, requests, asyncio, sqlite, json, csv, cli, web scraping, scrapy, beautiful soup, argparse, socket programming, oop, pytest]
+  - name: deployment_ops
+    weight: 2
+    keywords: [nginx reverse proxy, reverse proxy, let's encrypt, pm2, rsync, rollback, deployment, systems deployment, git, github, service hardening]
+  - name: security
+    weight: 2
+    keywords: [wireshark, tshark, scapy, nmap, vulnerability, vulnerability assessment, reconnaissance, packet analysis, openssl, security hardening, network security, firewalls, iptables, ufw, fail2ban, ssh hardening, security testing]
+  - name: windows_identity
+    weight: 2
+    keywords: [windows server, active directory, group policy, gpo, windows]
+  - name: virtualization
+    weight: 1
+    keywords: [vmware, virtualization]
+  - name: web_stack
+    weight: 2
+    keywords: [next.js, react, node.js, nestjs, typescript, javascript, flask, php, postgresql, redis, rest api design, sse, authentication, html5, css3, bootstrap, jquery]
+  - name: ai_data
+    weight: 1
+    keywords: [llm, openai, claude, gemini, langchain, tensorflow, keras, opencv, pandas, numpy, scikit-learn, matplotlib, prompt engineering, agentic workflows, computer vision, data analysis, data visualization]
+  - name: embedded_iot
+    weight: 1
+    keywords: [raspberry pi, arduino, iot, embedded, sensors, relays]
+
+# Skills intentionally marked as gaps so postings requiring them are scored accurately.
+known_gaps: [docker, docker compose, containers, containerization, kubernetes, ci/cd, github actions,
+             aws, azure, gcp, terraform, ansible, jenkins, gitlab ci,
+             zabbix, prometheus, grafana, nagios,
+             rhel, aix, cisco, ccna, siem, splunk, itil, java, .net, sap, oracle, go]
+
+cv_versions:
+  CV-1: [linux_admin, infrastructure, automation, datacenter, iot, web]
+  CV-2: [noc, network_admin, soc, security]
+  CV-3: [production_support, technical_support, it_support]
+
+projects:
+  - "Multi-Source Job Intelligence & Pipeline Observer: Python collector (12 boards) + SQLite WAL + NiceGUI/WebView2 desktop panel + read-only NestJS/React (@xyflow) SSE observer"
+  - "SNMP Network Monitoring & Alerting: Linux-based wireless radio monitoring using Bash, SNMP, PHP, and MariaDB/MySQL with threshold alerting and web dashboard"
+  - "Full-Stack Production Web Platform: Next.js, TypeScript, Node.js, PostgreSQL, Redis, hardened Linux stack, Nginx reverse proxy with TLS, PM2, and scripted rollback deploys"
+
+# Optional one-click clipboard snippets shown in the JobRadar Panel detail drawer.
+quick_copy:
+  Headline: "Network & Systems Engineer | Linux Administration · Network Security · Automation"
+  Work permit: "Open to remote roles or relocation with employer-sponsored work permit."
+  Location: "Example City (open to remote work and relocation)"
+  # Email: "you@example.com"
+  # LinkedIn: "https://linkedin.com/in/your-handle"
+  # GitHub: "https://github.com/your-handle"
+  # Portfolio: "https://your-site.example"

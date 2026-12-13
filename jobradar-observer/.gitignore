@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+telegram.env
+node_modules/
+api/dist/
+web/dist/
+*.log
+*.jsonl
+*.db
+*.sqlite
+.vite/
+coverage/
+GEMINI.md
+HANDOFF.md
