@@ -146,6 +146,7 @@ FIELD RULES
 - degree_required: "required" only when a degree is demanded with no alternative. "A degree or N years of experience" is "preferred".
 - work_mode: "remote" only when the job is remote only. A choice of office or remote work is "hybrid".
 - polish: Polish language requirement (for jobs outside Poland, use "not_required" unless Polish is mentioned). List any other required local language (German, Dutch, Swedish, Estonian, etc.) in other_languages with required=true.
+- Iran (IR) government / bank exams (source tags containing "آزمون استخدامی", "استخدام دولتی", or "استخدام بانک"): keep stage="B" and role_family="gov_bank_exam" (unless it is specifically a single IT role in stage A/B/C/D), and mention registration dates and whether IT/computer/general positions are included in summary.
 
 Return JSON with exactly these keys:
 {{

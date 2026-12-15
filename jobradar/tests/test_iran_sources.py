@@ -7,11 +7,17 @@ import httpx
 from jobradar.pipeline.normalize import city_is_kept, dedupe_key, detect_language
 from jobradar.pipeline.rules import apply_rules
 from jobradar.pipeline.scoring import score_job, should_skip_llm
-from jobradar.sources.eestekhdam import collect_eestekhdam, item_to_raw
+from jobradar.sources.eestekhdam import (
+    collect_eestekhdam,
+    item_to_raw,
+    parse_gov_calendar,
+    parse_gov_date_window,
+)
 from jobradar.sources.iranestekhdam import (
     collect_iranestekhdam,
     extract_detail_description,
     parse_category_cards,
+    parse_jalali_date,
     parse_persian_relative_date,
 )
 from jobradar_panel.store import filter_jobs
@@ -160,3 +166,160 @@ def test_eestekhdam_collector_and_region_filter(loaded):
     assert {r["id"] for r in filter_jobs(mixed, region="all")} == {"eu1", "ir1"}
     # Explicit country overrides region="europe".
     assert [r["id"] for r in filter_jobs(mixed, region="europe", country="IR")] == ["ir1"]
+
+
+def test_known_ir_sightings_do_not_wipe_stored_description(loaded):
+    config, _profile = loaded
+    cat_html = """
+    <ul>
+      <li class="search-post-item">
+        <a class="d-flex w-100" data-id="999" href="https://iranestekhdam.ir/ad-999">
+          <strong class="detail title">کارشناس شبکه</strong>
+          <span class="detail">شرکت نمونه</span>
+          <span class="detail">شیراز</span>
+        </a>
+      </li>
+    </ul>
+    """
+    with httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=cat_html))) as client:
+        config.sources.iranestekhdam.delay_seconds = 0
+        outcomes = collect_iranestekhdam(
+            ["IR:استخدام-کارشناس-شبکه"], config, client=client, known_ids={"999"}, sleeper=lambda _: None
+        )
+    assert outcomes[0].jobs[0].description == ""
+
+    search_payload = {
+        "ok": True,
+        "data": [
+            {
+                "id": 2001,
+                "uuid": "known1",
+                "title": "استخدام مهندس شبکه در شیراز",
+                "provinces": ["فارس"],
+                "expired": False,
+                "url": "/kknown1-net",
+                "positions": ["متخصص شبکه"],
+            }
+        ],
+    }
+    with httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(201, json=search_payload))) as client:
+        config.sources.eestekhdam.delay_seconds = 0
+        outcomes = collect_eestekhdam(
+            ["IR:e-estekhdam-it"], config, client=client, known_ids={"known1"}, sleeper=lambda _: None
+        )
+    assert outcomes[0].jobs[0].description == ""
+
+
+def test_gov_bank_parsers_and_ir_scoring(loaded):
+    config, profile = loaded
+    now = datetime(2026, 12, 15, 10, 0, tzinfo=timezone.utc)
+    assert parse_jalali_date("تاریخ بروزرسانی: ۱۴۰۵/۰۹/۲۴") == "2026-12-15T00:00:00+00:00"
+    start_iso, end_date = parse_gov_date_window("۲۴ الی ۲۸ آذر ۱۴۰۵")
+    assert start_iso == "2026-12-15T00:00:00+00:00" and end_date == "2026-12-19"
+
+    gov_html = """
+    <div class="archive-post-box mb-3">
+      <div class="right">
+        <h2>استخدام بانک رفاه کارگران</h2>
+        <div class="content"><ul><li><span>تاریخ بروزرسانی:</span><span>۱۴۰۵/۰۹/۲۴</span></li></ul></div>
+        <div class="description"><div><span>استان تهران</span><span>استان فارس</span></div></div>
+      </div>
+      <div class="details text-center">
+        <strong>در حال ثبت نام</strong>
+        <a href="https://iranestekhdam.ir/bank-refah">مشاهده جزئیات</a>
+      </div>
+    </div>
+    <div class="archive-post-box mb-3">
+      <div class="right">
+        <h2>استخدام منقضی</h2>
+        <div class="content"><ul><li><span>تاریخ بروزرسانی:</span><span>۱۴۰۵/۰۹/۰۱</span></li></ul></div>
+      </div>
+      <div class="details text-center">
+        <strong>نتایج اعلام شد</strong>
+        <a href="https://iranestekhdam.ir/old-exam">مشاهده جزئیات</a>
+      </div>
+    </div>
+    """
+    cards = parse_category_cards(gov_html, "https://iranestekhdam.ir", now=now)
+    assert len(cards) == 1
+    assert cards[0]["title"] == "استخدام بانک رفاه کارگران"
+    assert cards[0]["city"] == "سراسری"
+    assert cards[0]["gov_exam"] is True
+
+    cal_html = """
+    <div>ثبت نام</div>
+    <table>
+      <tbody>
+        <tr>
+          <td><a href="https://www.e-estekhdam.com/?p=1709975">شرکت برق استان فارس</a></td>
+          <td>۲۴ الی ۲۸ آذر ۱۴۰۵</td>
+          <td></td>
+          <td>۱۰ دی ۱۴۰۵</td>
+        </tr>
+      </tbody>
+    </table>
+    <div>اعلام نتایج</div>
+    <table>
+      <tbody>
+        <tr><td><a href="https://www.e-estekhdam.com/?p=999">آزمون قدیمی</a></td></tr>
+      </tbody>
+    </table>
+    """
+    entries = parse_gov_calendar(cal_html, "https://www.e-estekhdam.com")
+    assert len(entries) == 1
+    assert entries[0]["source_id"] == "gov-1709975"
+    assert entries[0]["city"] == "فارس"
+    assert entries[0]["expires_at"] == "2026-12-19"
+
+    # Gov/bank exam always surfaces above 50 even if LLM returns stage="none" or low skill_match.
+    rules = apply_rules(
+        title="استخدام بانک رفاه کارگران",
+        description="آزمون استخدامی بانک رفاه کارگران جهت تکمیل کادر شعب و فناوری اطلاعات در سراسر کشور. " * 4,
+        posting_lang="fa",
+        profile=profile,
+        extra_text="آزمون استخدامی استخدام دولتی استخدام بانک",
+        country="IR",
+    )
+    assert rules["gov_bank_exam"] is True
+    assert rules["stage"] == "B"
+    assert should_skip_llm(rules, 10, config.scoring.llm_skip_below_rules_score) is False
+    score, breakdown = score_job(rules, {"stage": "none", "skill_match_pct": 25, "degree_required": "required"}, "fa", config.scoring)
+    assert breakdown["degree"] == 0
+    assert breakdown["thin_description"] == 0
+    assert score >= 60
+
+    # Normal 350-char Persian private IT post should NOT get -15 thin_description or -10 degree penalty.
+    it_rules = apply_rules(
+        title="استخدام مهندس شبکه در شیراز",
+        description=("تسلط بر شبکه، لینوکس، میکروتیک، فایروال و مانیتورینگ. مدرک کارشناسی کامپیوتر الزامی است. " * 4),
+        posting_lang="fa",
+        profile=profile,
+        country="IR",
+    )
+    it_score, it_bd = score_job(it_rules, {"stage": "B", "skill_match_pct": 60, "degree_required": "required"}, "fa", config.scoring)
+    assert it_bd["thin_description"] == 0
+    assert it_bd["degree"] == 0
+    assert it_score == 70
+
+    # Extra IR IT titles match their stage and non-IT gov exams (behorzi/janitorial) are excluded.
+    for title, expected_stage in (
+        ("کارشناس تست نفوذ", "B"),
+        ("Database Administrator (DBA)", "A"),
+        ("استخدام مسئول شبکه", "B"),
+        ("استخدام مسئول آی تی", "C"),
+        ("Cloud Support Technician", "A"),
+        ("کارشناس استقرار نرم افزار", "A"),
+    ):
+        r = apply_rules(title=title, description="شرح شغل فناوری اطلاعات و شبکه " * 10, posting_lang="fa", profile=profile, country="IR")
+        assert r["stage"] == expected_stage, title
+
+    excluded_gov = apply_rules(
+        title="آزمون بهورزی",
+        description="آزمون استخدامی بهورزی سراسری " * 10,
+        posting_lang="fa",
+        profile=profile,
+        extra_text="آزمون استخدامی استخدام دولتی",
+        country="IR",
+    )
+    assert excluded_gov["gov_bank_exam"] is False
+    assert excluded_gov["stage"] == "none"

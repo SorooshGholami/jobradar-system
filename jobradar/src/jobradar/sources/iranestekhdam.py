@@ -7,6 +7,7 @@ to `max_details_per_run`. Respects robots.txt and rate limits.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 from collections.abc import Callable
@@ -32,11 +33,66 @@ IRANESTEKHDAM_COUNTRIES = frozenset({"IR"})
 
 _PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _REL_DATE_RE = re.compile(r"(\d+)\s*(دقیقه|ساعت|روز|هفته|ماه)\s*پیش")
+_JALALI_DATE_RE = re.compile(r"(1[34]\d{2})/(\d{1,2})/(\d{1,2})")
 _WS_RE = re.compile(r"\s+")
+_GOV_CLOSED_MARKERS = (
+    "نتایج",
+    "دریافت کارت",
+    "مراحل استخدام",
+    "به پایان رسید",
+    "پایان مهلت",
+    "تکمیل ظرفیت",
+)
+_GOV_NEWS_MAX_AGE_DAYS = 30
+_GOV_CATEGORY_MARKERS = ("دولتی", "سازمانی", "سراسری", "بانک")
 
 
 def _clean(text: str | None) -> str:
     return _WS_RE.sub(" ", (text or "").replace("\xa0", " ")).strip()
+
+
+def _jalali_to_gregorian(jy: int, jm: int, jd: int) -> tuple[int, int, int]:
+    jy += 1595
+    days = -355668 + (365 * jy) + ((jy // 33) * 8) + (((jy % 33) + 3) // 4) + jd
+    if jm < 7:
+        days += (jm - 1) * 31
+    else:
+        days += ((jm - 7) * 30) + 186
+    gy = 400 * (days // 146097)
+    days %= 146097
+    if days > 36524:
+        days -= 1
+        gy += 100 * (days // 36524)
+        days %= 36524
+        if days >= 365:
+            days += 1
+    gy += 4 * (days // 1461)
+    days %= 1461
+    if days > 365:
+        gy += (days - 1) // 365
+        days = (days - 1) % 365
+    gd = days + 1
+    is_leap = (gy % 4 == 0 and gy % 100 != 0) or (gy % 400 == 0)
+    month_days = (0, 31, 29 if is_leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    gm = 1
+    for gm in range(1, 13):
+        if gd <= month_days[gm]:
+            break
+        gd -= month_days[gm]
+    return gy, gm, gd
+
+
+def parse_jalali_date(text: str | None) -> str | None:
+    """Convert Jalali dates like '۱۴۰۵/۰۹/۲۴' to UTC ISO date."""
+    raw = _clean(text).translate(_PERSIAN_DIGITS)
+    match = _JALALI_DATE_RE.search(raw)
+    if not match:
+        return None
+    try:
+        gy, gm, gd = _jalali_to_gregorian(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        return datetime(gy, gm, gd, tzinfo=timezone.utc).isoformat(timespec="seconds")
+    except ValueError:
+        return None
 
 
 def parse_persian_relative_date(text: str | None, *, now: datetime | None = None) -> str | None:
@@ -65,10 +121,11 @@ def parse_persian_relative_date(text: str | None, *, now: datetime | None = None
 
 
 def parse_category_cards(html_text: str, base_url: str, *, now: datetime | None = None) -> list[dict]:
-    """Parse `li.search-post-item` job cards from an iranestekhdam.ir category page."""
+    """Parse private (`li.search-post-item`) and government/bank (`div.archive-post-box`) cards."""
     soup = BeautifulSoup(html_text or "", "lxml")
     cards: list[dict] = []
     seen: set[str] = set()
+    ref = now or datetime.now(timezone.utc)
     for li in soup.select("li.search-post-item"):
         anchor = li.select_one("a[data-id]") or li.select_one("a.d-flex[href]") or li.select_one("a[href]")
         if anchor is None:
@@ -105,8 +162,68 @@ def parse_category_cards(html_text: str, base_url: str, *, now: datetime | None 
                 "company": company,
                 "city": city,
                 "contract_raw": contract_raw,
-                "posted_at": parse_persian_relative_date(date_raw, now=now),
+                "posted_at": parse_persian_relative_date(date_raw, now=ref),
                 "date_raw": date_raw,
+                "gov_exam": False,
+            }
+        )
+
+    for box in soup.select("div.archive-post-box"):
+        anchor = box.select_one("div.details a[href]") or box.select_one("h2 a[href]") or box.select_one("a[href]")
+        if anchor is None:
+            continue
+        href = (anchor.get("href") or "").strip()
+        if not href or "/karjoo/" in href:
+            continue
+        url = urljoin(base_url.rstrip("/") + "/", href)
+        title_el = box.select_one("h2") or box.select_one("h3")
+        title = _clean(title_el.get_text(" ", strip=True) if title_el else anchor.get_text(" ", strip=True))
+        if not title:
+            continue
+        status_el = box.select_one("div.details strong")
+        reg_status = _clean(status_el.get_text(" ", strip=True)) if status_el else ""
+        if reg_status and any(marker in reg_status for marker in _GOV_CLOSED_MARKERS):
+            continue
+        date_texts = [_clean(li.get_text(" ", strip=True)) for li in box.select("div.content li")]
+        date_raw = " | ".join(t for t in date_texts if t)
+        posted_at = parse_jalali_date(date_raw) or parse_persian_relative_date(date_raw, now=ref)
+        # Keep every active registration; for general announcements, keep recent updates only.
+        if "ثبت نام" not in reg_status and posted_at:
+            try:
+                if (ref - datetime.fromisoformat(posted_at)).days > _GOV_NEWS_MAX_AGE_DAYS:
+                    continue
+            except ValueError:
+                pass
+        data_id = "gov-" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:14]
+        if data_id in seen:
+            continue
+        seen.add(data_id)
+
+        provinces: list[str] = []
+        for sp in box.select("div.description span"):
+            if "more" in (sp.get("class") or []):
+                continue
+            prov = _clean(sp.get_text(" ", strip=True))
+            if not prov or "ادامه" in prov:
+                continue
+            if prov.startswith("استان "):
+                prov = prov[len("استان ") :].strip()
+            if prov and prov not in provinces:
+                provinces.append(prov)
+        city = provinces[0] if len(provinces) == 1 else ("سراسری" if len(provinces) > 1 else "سراسری")
+        company = title.removeprefix("استخدام ").removeprefix("آزمون استخدامی ").strip() or title
+        cards.append(
+            {
+                "source_id": data_id,
+                "url": url,
+                "title": title,
+                "company": company,
+                "city": city,
+                "contract_raw": reg_status or "آزمون استخدامی",
+                "posted_at": posted_at,
+                "date_raw": date_raw,
+                "gov_exam": True,
+                "provinces": provinces,
             }
         )
     return cards
@@ -130,9 +247,23 @@ def extract_detail_description(html_text: str) -> str:
     return "\n".join(kept)[:12000]
 
 
-def card_to_raw(card: dict, description: str, category: str) -> RawJob:
+def card_to_raw(card: dict, description: str, category: str, *, skip_desc: bool = False) -> RawJob:
     city = card.get("city")
     work_mode = "remote" if ("دورکاری" in (city or "") or "دورکاری" in (card.get("title") or "") or "دورکاری" in (description or "")[:400]) else None
+    is_gov = bool(card.get("gov_exam")) or any(m in (category or "") for m in _GOV_CATEGORY_MARKERS)
+    tags = [category] if category else []
+    if is_gov:
+        for tag in ("آزمون استخدامی", "استخدام دولتی"):
+            if tag not in tags:
+                tags.append(tag)
+        if "بانک" in (category or "") or "بانک" in (card.get("title") or ""):
+            tags.append("استخدام بانک")
+    # When detail fetch was intentionally skipped (already known or max_details_per_run cap reached),
+    # pass "" so db.upsert_job keeps any stored full description and known_source_ids retries capped rows next run.
+    if skip_desc and not description:
+        final_desc = ""
+    else:
+        final_desc = description or card.get("title") or ""
     return RawJob(
         source="iranestekhdam",
         source_id=str(card["source_id"]),
@@ -145,9 +276,13 @@ def card_to_raw(card: dict, description: str, category: str) -> RawJob:
         work_mode_raw=work_mode,
         contract_raw=card.get("contract_raw"),
         posted_at=card.get("posted_at"),
-        description=description or card.get("title") or "",
-        tags=[category] if category else [],
-        raw={"category": category, "date_raw": card.get("date_raw") or ""},
+        description=final_desc,
+        tags=tags,
+        raw={
+            "category": category,
+            "date_raw": card.get("date_raw") or "",
+            "gov_exam": is_gov,
+        },
     )
 
 
@@ -219,8 +354,10 @@ def collect_iranestekhdam(
                             continue
                         seen_ids.add(sid)
                         new_on_page += 1
+                        is_known = sid in known
+                        capped = (not is_known) and details_fetched >= cfg.max_details_per_run
                         desc = ""
-                        if sid not in known and details_fetched < cfg.max_details_per_run:
+                        if not is_known and not capped:
                             try:
                                 det_html = run_with_backoff(lambda u=card["url"]: _get(u), sleeper=sleeper)
                                 desc = extract_detail_description(det_html)
@@ -230,7 +367,7 @@ def collect_iranestekhdam(
                                 break
                             except Exception:
                                 desc = ""
-                        query_jobs.append(card_to_raw(card, desc, category))
+                        query_jobs.append(card_to_raw(card, desc, category, skip_desc=is_known or capped))
                     if blocked or new_on_page == 0:
                         break
                 outcomes.append(

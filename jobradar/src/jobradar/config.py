@@ -217,6 +217,8 @@ class IranEstekhdamSource(StrictModel):
     base_url: str = "https://iranestekhdam.ir"
     categories: list[str] = Field(
         default_factory=lambda: [
+            "استخدام-دولتی-سازمانی-سراسری",
+            "استخدام-بانک-ها",
             "استخدام-کارشناس-شبکه",
             "استخدام-تکنسین-شبکه",
             "استخدام-مهندس-it",
@@ -226,8 +228,6 @@ class IranEstekhdamSource(StrictModel):
             "استخدام-برنامه-نویس-وب",
             "استخدام-تکنسین-کامپیوتر",
             "استخدام-رشته-فناوری-اطلاعات-و-ارتباطات",
-            "استخدام-دولتی-سازمانی-سراسری",
-            "استخدام-بانک-ها",
         ]
     )
     max_pages_per_category: int = 1
@@ -238,6 +238,7 @@ class EEstekhdamSource(StrictModel):
     enabled: bool = True
     delay_seconds: float = 1.0
     base_url: str = "https://www.e-estekhdam.com"
+    include_gov: bool = True
     positions: list[str] = Field(
         default_factory=lambda: [
             "متخصص-شبکه",
@@ -254,8 +255,8 @@ class EEstekhdamSource(StrictModel):
             "نصاب-شبکه",
         ]
     )
-    max_pages: int = 4
-    max_details_per_run: int = 80
+    max_pages: int = 6
+    max_details_per_run: int = 120
 
 
 class SourcesConfig(StrictModel):

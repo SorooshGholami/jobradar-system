@@ -20,6 +20,8 @@ _CAPPED_SENIORITY = {"senior", "lead"}
 def should_skip_llm(rules: dict, rules_score: int, threshold: int) -> bool:
     years = rules.get("years_required")
     local_iran = rules.get("country") == "IR"
+    if local_iran and rules.get("gov_bank_exam"):
+        return False
     return bool(
         rules.get("title_excluded")
         or rules.get("off_domain")
@@ -148,8 +150,16 @@ def score_job(
     """pending_llm: the job should get an LLM pass but has not had one yet.
     company_signal: the company states relocation / visa / work permit in another post."""
     view = merged_fields(rules, llm)
+    local_iran = rules.get("country") == "IR"
+    gov_bank_exam = local_iran and bool(rules.get("gov_bank_exam"))
     base = view.get("skill_match_pct", view.get("skill_match_rules", 0))
     stage = view.get("stage") or "none"
+    if gov_bank_exam:
+        # All active Iranian government & bank exams stay surfaced in Inbox even when the post
+        # covers multiple majors/tracks beyond a single IT role.
+        if stage == "none":
+            stage = "B"
+        base = max(base, 55)
     if stage == "D":
         stage_key = "D_unlocked" if scoring.stage_d_unlocked else "D_locked"
     else:
@@ -166,9 +176,10 @@ def score_job(
         contract_points = int(scoring.contract["uop"])
     else:
         contract_points = 0
-    local_iran = rules.get("country") == "IR"
     remote_points = 0 if local_iran else (int(scoring.remote_only) if view.get("work_mode") == "remote" else 0)
-    degree_points = int(scoring.degree_required) if view.get("degree_required") == "required" else 0
+    # Domestic Iranian IT & gov/bank ads almost universally state a university degree; keep the
+    # strict degree penalty for EU visa/relocation roles only.
+    degree_points = 0 if local_iran else (int(scoring.degree_required) if view.get("degree_required") == "required" else 0)
     foreign_points = 0 if local_iran else (int(scoring.foreigners_signal) if view.get("foreigners_signal") else 0)
     english_points = 0 if local_iran else (int(scoring.english_posting) if posting_lang == "en" else 0)
     other_languages = required_other_languages(rules, llm, scoring)
@@ -187,7 +198,10 @@ def score_job(
         other_label = ""
     pending_points = int(scoring.pending_llm) if pending_llm and not llm else 0
     chars = rules.get("description_chars")
-    thin = isinstance(chars, int) and chars < scoring.thin_description_chars
+    # Persian job descriptions are naturally much shorter than European ones; only penalize
+    # genuinely stub/empty Iranian descriptions (< 180 chars) instead of < 1000 chars.
+    thin_threshold = min(scoring.thin_description_chars, 180) if local_iran else scoring.thin_description_chars
+    thin = isinstance(chars, int) and chars < thin_threshold
     thin_points = int(scoring.thin_description) if thin else 0
     total = base + stage_points + years_points + polish_points + contract_points
     total += remote_points + degree_points + foreign_points + english_points + other_points + pending_points
@@ -204,7 +218,7 @@ def score_job(
     cap = None
     cap_points = 0
     senior_post = view.get("seniority") in _CAPPED_SENIORITY
-    if (rules.get("title_excluded") or rules.get("off_domain") or senior_post) and clamped > scoring.excluded_cap:
+    if (not gov_bank_exam) and (rules.get("title_excluded") or rules.get("off_domain") or senior_post) and clamped > scoring.excluded_cap:
         cap = int(scoring.excluded_cap)
         cap_points = cap - clamped  # negative: the points the cap removed
         clamped = cap

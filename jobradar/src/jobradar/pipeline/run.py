@@ -638,7 +638,10 @@ def _queries_for(name: str, config: AppConfig, conn=None, cap: int | None = None
     if name == "eestekhdam":
         if not any(cc in EESTEKHDAM_COUNTRIES for cc in active):
             return []
-        return [format_country_query("IR", "e-estekhdam-it", default)]
+        out = [format_country_query("IR", "e-estekhdam-it", default)]
+        if config.sources.eestekhdam.include_gov:
+            out.append(format_country_query("IR", "e-estekhdam-gov", default))
+        return out
     if name == "indeed":
         countries = [cc for cc in active if cc in INDEED_COUNTRIES]
         interleaved = _interleave([_for_country(cc) for cc in countries])

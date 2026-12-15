@@ -61,10 +61,10 @@ _FAMILIES: list[tuple[str, str, re.Pattern[str]]] = [
             # Local DE / NL / SE / EE / IR equivalents.
             r"systemadministrator|systeembeheerder|systemadministratör|süsteemiadministraator|"
             r"linux[- ]?tekniker|drifttekniker|systemtekniker|it[- ]?beheerder|"
-            r"مدیر سرور|ادمین سرور|کارشناس لینوکس|ادمین لینوکس|مدیر سیستم|کارشناس سیستم"
+            r"مدیر سرور|ادمین سرور|کارشناس لینوکس|مهندس لینوکس|ادمین لینوکس|مدیر سیستم|ادمین سیستم|کارشناس سیستم"
         ),
     ),
-    ("A", "noc", re.compile(r"\bnoc\b|network operations|specjalista noc|کارشناس مانیتورینگ|مرکز عملیات شبکه")),
+    ("A", "noc", re.compile(r"\bnoc\b|network operations|specjalista noc|کارشناس مانیتورینگ|مانیتورینگ|مرکز عملیات شبکه|اپراتور شبکه")),
     (
         "A",
         "infrastructure",
@@ -74,7 +74,7 @@ _FAMILIES: list[tuple[str, str, re.Pattern[str]]] = [
             # The resume title since 2026-10-07 is "Network & Systems Engineer".
             r"system(?:s)? engineer|inżynier system|systemingenjör|monitooringuinsener|"
             r"operations engineer|it operations|server operations|vmware|virtuali[sz]ation|openshift|"
-            r"storage administrator|backup administrator|"
+            r"storage administrator|backup administrator|database administrator|\bdba\b|"
             r"کارشناس زیرساخت|مهندس زیرساخت|زیرساخت شبکه|مجازی[‌ ]?سازی|پایگاه داده"
         ),
     ),
@@ -84,13 +84,16 @@ _FAMILIES: list[tuple[str, str, re.Pattern[str]]] = [
         "production_support",
         re.compile(
             r"production support|application support|l2 support|l3 support|second line|2nd line|3rd line|"
-            r"wsparci\w* aplikacji|wsparci\w* produkcji|پشتیبان نرم[‌ ]?افزار|پشتیبانی نرم[‌ ]?افزار"
+            r"wsparci\w* aplikacji|wsparci\w* produkcji|پشتیبان نرم[‌ ]?افزار|پشتیبانی نرم[‌ ]?افزار|استقرار نرم[‌ ]?افزار|کارشناس استقرار"
         ),
     ),
     (
         "A",
         "technical_support",
-        re.compile(r"technical support|tech support|support engineer|inżynier wsparcia|wsparci\w* techniczn|پشتیبانی فنی|کارشناس پشتیبانی|پشتیبان سایت"),
+        re.compile(
+            r"technical support|tech support|support engineer|cloud support|inżynier wsparcia|wsparci\w* techniczn|"
+            r"پشتیبانی فنی|کارشناس پشتیبانی|کارشناس پشتیبان|پشتیبان سیستم|پشتیبان سایت|ادمین سایت"
+        ),
     ),
     (
         "B",
@@ -99,7 +102,7 @@ _FAMILIES: list[tuple[str, str, re.Pattern[str]]] = [
             r"network administrator|network engineer|administrator sieci|inżynier sieci|"
             r"network (?:technician|specialist|analyst)|"
             r"netzwerkadministrator|netwerkbeheerder|nätverkstekniker|nätverksingenjör|võrguadministraator|"
-            r"کارشناس شبکه|مهندس شبکه|متخصص شبکه|تکنسین شبکه|نصاب شبکه|فنی شبکه|پسیو شبکه"
+            r"کارشناس شبکه|مهندس شبکه|متخصص شبکه|تکنسین شبکه|نصاب شبکه|فنی شبکه|پسیو شبکه|پشتیبان شبکه|ادمین شبکه|مسئول شبکه"
         ),
     ),
     ("B", "soc", re.compile(r"soc analyst|security operations|analityk soc|\bg?soc l[123]|cyber defen[cs]e|مرکز عملیات امنیت")),
@@ -108,9 +111,9 @@ _FAMILIES: list[tuple[str, str, re.Pattern[str]]] = [
         "security",
         # Network security is a focus of the resume since 2026-10-07.
         re.compile(
-            r"network security|cyber ?security|"
+            r"network security|cyber ?security|penetration test|pentest|"
             r"(?:it |information |infrastructure )?security (?:engineer|analyst|specialist|administrator)|"
-            r"bezpieczeństw\w* (?:it|sieci|informacji)|امنیت اطلاعات|امنیت سایبری|امنیت شبکه"
+            r"bezpieczeństw\w* (?:it|sieci|informacji)|امنیت اطلاعات|امنیت سایبری|امنیت شبکه|کارشناس امنیت|مهندس امنیت|تست نفوذ|پنتست"
         ),
     ),
     (
@@ -135,12 +138,32 @@ _FAMILIES: list[tuple[str, str, re.Pattern[str]]] = [
             r"it support|service ?desk|help ?desk|desktop support|wsparcie it|specjalista it|"
             r"1st line|first line|\bl1\b|\bit specialist|on-?site (?:it )?support|onsite it|it on-?site|"
             r"it technician|technik it|informatyk|it[- ]?techniker|it[- ]?tekniker|it[- ]?tugi|"
-            r"کارشناس فناوری اطلاعات|مهندس کامپیوتر|تکنسین کامپیوتر|مهندس it|کارشناس it|کارشناس آی[‌ ]?تی|فناوری اطلاعات|رشته کامپیوتر"
+            r"کارشناس فناوری اطلاعات|مهندس فناوری اطلاعات|مهندس کامپیوتر|تکنسین کامپیوتر|مهندس it|کارشناس it|"
+            r"پشتیبان it|پشتیبانی it|مسئول it|مسئول آی[‌ ]?تی|کارمند سایت it|کارشناس آی[‌ ]?تی|فناوری اطلاعات|رشته کامپیوتر"
         ),
     ),
     # Last, so an infrastructure, network or support word in the title wins.
-    ("D", "web", re.compile(_WEB.pattern + r"|برنامه[‌ ]?نویس|توسعه[‌ ]?دهنده|طراح وب|مهندس نرم[‌ ]?افزار|کارشناس نرم[‌ ]?افزار")),
+    (
+        "D",
+        "web",
+        re.compile(
+            _WEB.pattern
+            + r"|برنامه[‌ ]?نویس|توسعه[‌ ]?دهنده|طراح وب|مهندس نرم[‌ ]?افزار|کارشناس نرم[‌ ]?افزار|"
+            + r"فول[‌ ]?استک|بک[‌ ]?اند|فرانت[‌ ]?اند|وب[‌ ]?مستر"
+        ),
+    ),
 ]
+_IR_GOV_BANK_TAGS = re.compile(
+    r"آزمون استخدامی|استخدام دولتی|استخدام بانک|استخدام-دولتی-سازمانی-سراسری|استخدام-بانک-ها"
+)
+_IR_GOV_BANK_TITLE = re.compile(
+    r"آزمون استخدامی|استخدام فراگیر|استخدام بانک|استخدام وزارت|استخدام سازمان|"
+    r"استخدام دانشگاه|استخدام تامین اجتماعی|استخدام توزیع (?:نیروی )?برق|"
+    r"استخدام شرکت (?:های )?(?:برق|توزیع|ملی|پتروشیمی|نفت|گاز)|"
+    r"استخدام صدا و سیما|استخدام شهرداری|استخدام قوه قضائیه|استخدام آموزش و پرورش|دستگاه[‌ ]?های اجرایی"
+)
+_IR_GOV_EXCLUDED = re.compile(r"بهورزی|سرایداری|نیروی خدماتی|آداب و زندگی|دستیاری پزشکی|پرستاری و مامایی")
+_ARABIC_TO_PERSIAN = str.maketrans("يك", "یک")
 _AUTOMATION_ENGINEER = re.compile(r"automation engineer")
 _TEST_OR_QA = re.compile(r"test|\bqa\b")
 
@@ -441,6 +464,13 @@ _PERSIAN_SKILLS: tuple[tuple[str, str, int], ...] = (
     ("انجینکس", "nginx", 2),
     ("پستگرس", "postgresql", 2),
     ("ردیس", "redis", 2),
+    ("تجهیزات شبکه", "routing", 2),
+    ("فناوری اطلاعات", "it operations", 2),
+    ("اتوماسیون", "automation", 2),
+    ("برنامه نویس", "software", 2),
+    ("برنامه‌نویس", "software", 2),
+    ("نرم افزار", "software", 1),
+    ("نرم‌افزار", "software", 1),
 )
 
 
@@ -486,17 +516,26 @@ def apply_rules(
     work_mode_raw: str = "",
     country: str = "",
 ) -> dict:
-    title_l = (title or "").casefold()
-    body = "\n".join(part for part in (description or "", extra_text) if part).casefold()
+    title_l = (title or "").translate(_ARABIC_TO_PERSIAN).casefold()
+    extra_l = (extra_text or "").translate(_ARABIC_TO_PERSIAN).casefold()
+    body = "\n".join(part for part in ((description or "").translate(_ARABIC_TO_PERSIAN), extra_l) if part).casefold()
     whole = f"{title_l}\n{body}"
-    stage, family = _family(title_l)
-    score, matched, missing = skill_match(whole if posting_lang == "fa" else (body or description), profile)
     local_iran = (country or "").strip().upper() == "IR"
+    gov_bank_exam = (
+        local_iran
+        and _IR_GOV_EXCLUDED.search(title_l) is None
+        and (_IR_GOV_BANK_TAGS.search(extra_l) is not None or _IR_GOV_BANK_TITLE.search(title_l) is not None)
+    )
+    stage, family = _family(title_l)
+    if gov_bank_exam and stage == "none":
+        stage, family = "B", "gov_bank_exam"
+    score, matched, missing = skill_match(whole if posting_lang == "fa" else (body or description), profile)
     no_sponsorship = False if local_iran else (_NO_SPONSORSHIP.search(whole) is not None)
     return {
         "country": (country or "").strip().upper() or None,
-        "title_excluded": _TITLE_EXCLUDED.search(title_l) is not None,
-        "off_domain": _OFF_DOMAIN.search(title_l) is not None and _WEB.search(title_l) is None,
+        "gov_bank_exam": gov_bank_exam,
+        "title_excluded": False if gov_bank_exam else (_TITLE_EXCLUDED.search(title_l) is not None),
+        "off_domain": False if gov_bank_exam else (_OFF_DOMAIN.search(title_l) is not None and _WEB.search(title_l) is None),
         "other_languages_title": [] if local_iran else _title_languages(title_l),
         "other_languages_text": [] if local_iran else _text_required_languages(whole),
         "implied_local_language": None if local_iran else _LOCAL_LANG_NAMES.get(posting_lang),

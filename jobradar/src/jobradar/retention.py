@@ -20,9 +20,10 @@ KEPT_STATUSES = ("saved", "applied", "interview", "offer", "rejected")
 # A delete this big leaves enough free pages to be worth a VACUUM.
 VACUUM_AFTER_ROWS = 200
 # Their search lists every open offer again on each run, so a copy no run listed for a few days is
-# gone from its board. LinkedIn and Indeed are searched with a look-back (run.hours_old) and cannot
-# tell whether an older job is still open, so their copies are kept for a fixed time instead.
-RELISTED_SOURCES = ("hexjobs", "devitjobs", "cvee", "meetfrank", "relocateme", "iranestekhdam", "eestekhdam")
+# gone from its board. LinkedIn, Indeed, IranEstekhdam and E-Estekhdam are paginated/rolling feeds
+# where open posts scroll off the first pages quickly, so their copies are kept for keep_jobs_days
+# (or until their board expiry passes) instead.
+RELISTED_SOURCES = ("hexjobs", "devitjobs", "cvee", "meetfrank", "relocateme")
 
 
 def _stamp(moment: datetime) -> str:
